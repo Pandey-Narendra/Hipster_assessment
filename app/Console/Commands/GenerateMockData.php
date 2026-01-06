@@ -12,90 +12,97 @@ use Intervention\Image\Drivers\Gd\Driver;
 class GenerateMockData extends Command
 {
     protected $signature = 'generate:mock-data {--rows=10000} {--images=100}';
-    protected $description = 'Generate mock CSV and images';
+    protected $description = 'Generate mock CSV with image_url and placeholder images';
 
     public function handle()
     {
-        $rows = $this->option('rows');
-        $images = $this->option('images');
+        $rows = max(1, $this->option('rows'));
+        $images = max(1, $this->option('images'));
 
-        // Generate CSV with commerce data (sku and name)
         $faker = Faker::create();
         $faker->addProvider(new Commerce($faker));
+
+        // === Generate CSV with image_url ===
         $csvPath = storage_path('app/mock_products.csv');
         $file = fopen($csvPath, 'w');
-        // Headers: only sku and name
-        fputcsv($file, ['sku', 'name']); 
 
+        // Headers
+        fputcsv($file, ['sku', 'name', 'image_url']);
+
+        // Generate rows
         for ($i = 0; $i < $rows; $i++) {
-            fputcsv($file, [
-                'SKU' . str_pad($i + 1, 5, '0', STR_PAD_LEFT), // Unique SKU
-                $faker->productName, 
-            ]);
+            $sku = 'SKU' . str_pad($i + 1, 6, '0', STR_PAD_LEFT);
+            $name = $faker->productName;
+
+            // Cycle through available images (if fewer images than rows)
+            $imageIndex = ($i % $images) + 1;
+            $imageUrl = asset('storage/mock_images/image_' . $imageIndex . '.jpg');
+
+            fputcsv($file, [$sku, $name, $imageUrl]);
         }
+
         fclose($file);
-        $this->info("Generated CSV with {$rows} rows at {$csvPath}");
+        $this->info("Generated CSV with {$rows} rows (including image_url) at {$csvPath}");
 
-        // Generate placeholder images with debugging
+        // === Generate mock images ===
         $mockDir = 'public/mock_images';
-        $dirMade = Storage::makeDirectory($mockDir);
-        if (!$dirMade) {
-            $this->error("Failed to create directory: {$mockDir}. Check permissions on storage/app/public/");
-            return 1;
-        }
-        $this->info("Directory created/verified: storage/app/{$mockDir}");
+        Storage::deleteDirectory($mockDir); // Clean previous
+        Storage::makeDirectory($mockDir);
 
-
-        
-        $manager = new ImageManager(new Driver()); // Using GD driver
+        $manager = new ImageManager(new Driver());
         $savedCount = 0;
+
         for ($i = 0; $i < $images; $i++) {
             try {
+                // Random background color
                 $color = $faker->hexColor;
-                $image = $manager->create(800, 600)->fill($color);
 
-                // Add text (with safe numbering)
-                try {
-                    $image->text('Mock Image ' . ($i + 1), 400, 300, function ($font) {
-                        $font->size(48);
-                        $font->color('#ffffff');
-                        $font->align('center');
-                        $font->valign('middle');
-                    });
-                } catch (\Exception $fontError) {
-                    $this->warn("Font skip for image " . ($i + 1) . ": " . $fontError->getMessage());
-                }
+                // Create 1024x1024 image (good for variants)
+                $image = $manager->create(1024, 1024)->fill($color);
+
+                // Add centered text
+                $image->text('Mock Image #' . ($i + 1), 512, 512, function ($font) {
+                    $font->size(72);
+                    $font->color('#ffffff');
+                    $font->align('center');
+                    $font->valign('middle');
+                    $font->stroke('#000000', 3); // Outline for visibility
+                });
+
+                // Optional: add SKU-like text
+                $image->text('Product Sample', 512, 600, function ($font) {
+                    $font->size(48);
+                    $font->color('#ffffff');
+                    $font->align('center');
+                    $font->valign('top');
+                });
 
                 $imgPath = "{$mockDir}/image_" . ($i + 1) . '.jpg';
-                $imageData = (string) $image->toJpeg(90);
+                $encoded = $image->toJpeg(90);
 
-                // $this->info("imagPath: {$imgPath}");
-
-                if (Storage::put($imgPath, $imageData)) {
+                if (Storage::put($imgPath, $encoded)) {
                     $savedCount++;
                 } else {
-                    $fullPath = storage_path("app/{$imgPath}");
-                    // $this->info("imagPath fullPath: {$fullPath}");
-
-                    if (file_put_contents($fullPath, $imageData)) {
-                        $savedCount++;
-                        $this->info("Fallback saved: {$imgPath}");
-                    } else {
-                        $this->error("Save failed for image " . ($i + 1) . " at {$fullPath}");
-                    }
+                    $this->error("Failed to save image: {$imgPath}");
                 }
             } catch (\Exception $e) {
-                $this->error("Image gen error " . ($i + 1) . ": " . $e->getMessage());
+                $this->error("Image generation failed for #{$i}: " . $e->getMessage());
             }
         }
-        $this->info("Generated {$savedCount}/{$images} images in storage/app/{$mockDir}");
-        if ($savedCount < $images) {
-            $this->warn("Check above for failures.");
-        }
 
-        // Web access reminder
-        if (!file_exists(public_path('storage'))) {
-            $this->warn("Run 'php artisan storage:link' for http://localhost/hipster/public/storage/mock_images/");
-        }
+        $this->info("Generated {$savedCount}/{$images} mock images in storage/app/{$mockDir}");
+
+        // === Final instructions ===
+        $this->newLine();
+        $this->line('<options=bold>Important:</> Run the following to make images publicly accessible:');
+        $this->line('    <info>php artisan storage:link</info>');
+        $this->newLine();
+        $this->line('After linking, images will be available at:');
+        $this->line('    <comment>storage/mock_images/image_1.jpg</comment>');
+        $this->newLine();
+        $this->info('Mock data ready! Use the generated CSV for import testing.');
+        $this->info("Total products: {$rows} | Unique images: {$images} (cycled if rows > images)");
+
+        return 0;
     }
 }

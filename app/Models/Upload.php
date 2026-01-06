@@ -12,8 +12,10 @@ class Upload extends Model
     protected $fillable = [
         'filename',
         'chunks_completed',
+        'total_chunks',
         'checksum',
         'path',
+        'product_id',
     ];
 
     public function images()

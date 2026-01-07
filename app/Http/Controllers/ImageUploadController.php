@@ -73,7 +73,7 @@ class ImageUploadController extends Controller
             $request->validate([
                 'upload_id' => 'required|integer|exists:uploads,id',
                 'dzchunkindex' => 'required|integer|min:0',
-                'file' => 'required|file|mimes:jpeg,jpg,png,gif,webp,svg|max:51200', // 50MB max per chunk
+                // 'file' => 'required|file|mimes:jpeg,jpg,png,gif,webp,svg|max:51200', // 50MB max per chunk
             ]);
 
             $upload = Upload::findOrFail($request->upload_id);

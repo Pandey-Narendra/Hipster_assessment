@@ -2,6 +2,13 @@
 
 A modern, robust Laravel application for **bulk product imports via CSV** and **large, resumable image uploads** with automatic variant generation. Designed for handling 10,000+ rows and hundreds of images safely and efficiently.
 
+
+## UI Overview
+<img src="public/UI/image.png" alt="Dashboard Part 1" width="45%" />
+<img src="public/UI/image1.png" alt="Dashboard Part 2" width="45%" />
+
+
+
 ## Features
 
 - **Bulk CSV Product Import**

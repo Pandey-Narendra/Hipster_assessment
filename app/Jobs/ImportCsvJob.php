@@ -153,34 +153,57 @@ class ImportCsvJob implements ShouldQueue
     private function processImageFromUrl(string $imageUrl, Product $product, array &$summary): void
     {
         try {
-            $client = new Client([
-                'timeout' => 30,
-                'connect_timeout' => 10,
-                'allow_redirects' => true,
-                'verify' => true, // Change to false in dev if needed
-            ]);
+            $baseStorageUrl = url('storage/');
+            $imageContent = null;
+            $filename = null;
 
-            $response = $client->get($imageUrl, ['sink' => null]); // Stream to memory
+            if (strpos($imageUrl, $baseStorageUrl) === 0) {
+                // Local file - read directly from storage
+                $localPath = 'public/' . substr($imageUrl, strlen($baseStorageUrl));
 
-            if ($response->getStatusCode() !== 200) {
-                $summary['errors'][] = "Image HTTP {$response->getStatusCode()} for SKU {$product->sku}";
-                return;
+                if (!Storage::exists($localPath)) {
+                    $summary['errors'][] = "Local image file not found for SKU {$product->sku}: {$localPath}";
+                    return;
+                }
+
+                $imageContent = Storage::get($localPath);
+                $filename = basename($localPath);
+
+                Log::info('Loaded local image for CSV import', [
+                    'sku' => $product->sku,
+                    'path' => $localPath
+                ]);
+
+            } else {
+                // Remote download
+                $client = new Client([
+                    'timeout' => 30,
+                    'connect_timeout' => 10,
+                    'allow_redirects' => true,
+                    'verify' => true, // Change to false in dev if needed
+                ]);
+
+                $response = $client->get($imageUrl);
+
+                if ($response->getStatusCode() !== 200) {
+                    $summary['errors'][] = "Image HTTP {$response->getStatusCode()} for SKU {$product->sku}";
+                    return;
+                }
+
+                $imageContent = $response->getBody()->getContents();
+                $parsedUrl = parse_url($imageUrl);
+                $filename = basename($parsedUrl['path'] ?? '');
+                if (empty(pathinfo($filename, PATHINFO_EXTENSION))) {
+                    $filename .= '.jpg'; // Default fallback
+                }
+                if ($filename === '' || $filename === '/') {
+                    $filename = 'image_' . uniqid() . '.jpg';
+                }
             }
-
-            $imageContent = $response->getBody()->getContents();
 
             if (empty($imageContent)) {
-                $summary['errors'][] = "Empty image downloaded for SKU {$product->sku}";
+                $summary['errors'][] = "Empty image content for SKU {$product->sku}";
                 return;
-            }
-
-            $parsedUrl = parse_url($imageUrl);
-            $filename = basename($parsedUrl['path'] ?? '');
-            if (empty(pathinfo($filename, PATHINFO_EXTENSION))) {
-                $filename .= '.jpg'; // Default fallback
-            }
-            if ($filename === '' || $filename === '/') {
-                $filename = 'image_' . uniqid() . '.jpg';
             }
 
             $checksum = hash('sha256', $imageContent);

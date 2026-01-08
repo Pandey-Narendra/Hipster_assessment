@@ -94,14 +94,15 @@ class ProcessImageJob implements ShouldQueue
                             'size' => $size,
                             'path' => $variantPath
                         ]);
-                        continue; // Skip this size, continue with others
+                        continue; 
                     }
 
-                    // Create DB record
+                    // Create DB record with product_id association
                     $imageRecord = Image::create([
                         'upload_id' => $this->upload->id,
                         'size' => "{$size}px",
                         'path' => $variantPath,
+                        'product_id' => $this->upload->product_id,
                     ]);
 
                     $createdVariants[] = $imageRecord->id;
@@ -118,12 +119,12 @@ class ProcessImageJob implements ShouldQueue
                         'size' => $size,
                         'exception' => $e->getMessage()
                     ]);
-                    // Continue trying other sizes
+                   
                 }
             }
 
             // === 3. Set primary image if product is linked ===
-            if ($this->upload->product_id && in_array('1024px', array_map(fn($r) => $r->size, Image::where('upload_id', $this->upload->id)->get()->toArray()))) {
+            if ($this->upload->product_id && count($createdVariants) > 0) {
                 try {
                     $primaryImage = Image::where('upload_id', $this->upload->id)
                                          ->where('size', '1024px')
@@ -171,7 +172,6 @@ class ProcessImageJob implements ShouldQueue
                 'trace' => $e->getTraceAsString()
             ]);
 
-            // Optional: mark upload as failed or keep for manual retry
         }
     }
 
@@ -187,6 +187,5 @@ class ProcessImageJob implements ShouldQueue
             'trace' => $exception->getTraceAsString()
         ]);
 
-        // Optional: notify admin, mark upload as failed, etc.
     }
 }

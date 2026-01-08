@@ -12,20 +12,12 @@ class Product extends Model
     protected $fillable = [
         'sku',
         'name',
+        'primary_image_id'
     ];
 
     public function setPrimaryImage($imageId)
     {
-        $image = Image::findOrFail($imageId);
-
-        // Check if already primary (idempotent)
-        if ($this->primaryImage && $this->primaryImage->id === $image->id) {
-            return; 
-        }
-
-        // Clear existing primaries
-        $this->images()->update(['product_id' => null]);
-        $image->update(['product_id' => $this->id]);
+        $this->update(['primary_image_id' => $imageId]);
     }
 
     public function images()
@@ -35,6 +27,6 @@ class Product extends Model
 
     public function primaryImage()
     {
-        return $this->hasOne(Image::class)->where('size', '1024px');
+        return $this->belongsTo(Image::class, 'primary_image_id');
     }
 }

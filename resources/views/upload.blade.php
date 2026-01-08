@@ -179,6 +179,11 @@
                         item.className = 'search-result-item';
                         item.textContent = `${p.sku} - ${p.name}`;
                         item.onclick = () => {
+                            // Dynamically add option if not already present
+                            if (!Array.from(productSelect.options).some(opt => opt.value == p.id)) {
+                                const newOpt = new Option(`${p.sku} - ${p.name}`, p.id);
+                                productSelect.add(newOpt);
+                            }
                             productSelect.value = p.id;
                             selectedProductName.textContent = `${p.sku} - ${p.name}`;
                             productSearchInput.value = '';
